@@ -1,0 +1,984 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SDN Traffic Monitor</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:#f7f8fc; --surface:#ffffff; --border:#e8eaf2; --border2:#d0d4e8;
+    --blue:#4a7fe0; --blue-l:#eef3fd; --blue-m:#c5d6f8;
+    --yellow:#f5a623; --yellow-l:#fef8ee; --yellow-m:#fde8bc;
+    --red:#e05a4a; --red-l:#fef0ee; --green:#3ab889; --green-l:#edfaf4;
+    --purple:#8b5cf6; --purple-l:#f3f0ff;
+    --text:#1a1d2e; --text2:#6b7280; --text3:#9ca3af;
+    --shadow:0 1px 4px rgba(74,127,224,0.08),0 4px 16px rgba(74,127,224,0.06);
+    --shadow2:0 2px 8px rgba(74,127,224,0.12),0 8px 32px rgba(74,127,224,0.08);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+
+  /* Header */
+  .header{background:var(--surface);border-bottom:1px solid var(--border);
+    padding:0 32px;height:64px;display:flex;align-items:center;
+    justify-content:space-between;position:sticky;top:0;z-index:100}
+  .logo{width:36px;height:36px;background:var(--blue);border-radius:10px;
+    display:flex;align-items:center;justify-content:center;flex-shrink:0}
+  .header-left{display:flex;align-items:center;gap:12px}
+  .h-title{font-size:15px;font-weight:600;letter-spacing:-0.3px}
+  .h-sub{font-size:11px;color:var(--text3);font-family:'DM Mono',monospace}
+  .status-dot{width:8px;height:8px;border-radius:50%;background:var(--green);
+    box-shadow:0 0 0 3px var(--green-l);animation:pulse 2s infinite}
+  @keyframes pulse{0%,100%{box-shadow:0 0 0 3px var(--green-l)}50%{box-shadow:0 0 0 6px rgba(58,184,137,0.15)}}
+
+  /* Layout */
+  .main{padding:24px 32px;max-width:1400px;margin:0 auto}
+
+  /* Stats */
+  .stats{display:grid;grid-template-columns:repeat(5,1fr);gap:16px;margin-bottom:24px}
+  .stat-card{background:var(--surface);border:1px solid var(--border);border-radius:14px;
+    padding:20px;box-shadow:var(--shadow);transition:transform .2s,box-shadow .2s}
+  .stat-card:hover{transform:translateY(-2px);box-shadow:var(--shadow2)}
+  .stat-label{font-size:11px;font-weight:500;text-transform:uppercase;letter-spacing:.8px;
+    color:var(--text3);margin-bottom:10px}
+  .stat-val{font-size:30px;font-weight:600;letter-spacing:-1px;line-height:1}
+  .stat-sub{font-size:11px;color:var(--text3);margin-top:6px}
+  .c-blue{color:var(--blue)}.c-red{color:var(--red)}.c-yellow{color:var(--yellow)}
+  .c-green{color:var(--green)}.c-purple{color:var(--purple)}
+  .accent-blue{border-top:3px solid var(--blue)}.accent-red{border-top:3px solid var(--red)}
+  .accent-yellow{border-top:3px solid var(--yellow)}.accent-green{border-top:3px solid var(--green)}
+  .accent-purple{border-top:3px solid var(--purple)}
+
+  /* Grid */
+  .grid-3{display:grid;grid-template-columns:2fr 1fr;gap:16px;margin-bottom:16px}
+  .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
+  .grid-topo{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
+
+  /* Card */
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:14px;
+    padding:20px 24px;box-shadow:var(--shadow)}
+  .card-header{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:18px}
+  .card-title{font-size:13px;font-weight:600;color:var(--text)}
+  .card-sub{font-size:11px;color:var(--text3);margin-top:2px}
+
+  /* Tabs */
+  .tabs{display:flex;gap:4px;background:var(--bg);border-radius:8px;padding:3px}
+  .tab{padding:5px 12px;border-radius:6px;font-size:11px;font-weight:500;
+    color:var(--text2);cursor:pointer;border:none;background:none;
+    transition:all .15s;font-family:'DM Sans',sans-serif}
+  .tab.active{background:var(--surface);color:var(--blue);box-shadow:0 1px 3px rgba(0,0,0,.1)}
+  .sw-tabs{display:flex;gap:4px}
+  .sw-tab{padding:4px 10px;border-radius:6px;font-size:11px;font-weight:500;
+    color:var(--text3);cursor:pointer;border:1px solid var(--border);
+    background:var(--surface);transition:all .15s;font-family:'DM Sans',sans-serif}
+  .sw-tab.active{background:var(--blue-l);color:var(--blue);border-color:var(--blue-m)}
+
+  /* Util */
+  .util-item{margin-bottom:12px}
+  .util-row{display:flex;justify-content:space-between;align-items:center;margin-bottom:5px}
+  .util-name{font-size:12px;font-weight:500;color:var(--text2);font-family:'DM Mono',monospace}
+  .util-pct{font-size:12px;font-weight:600;font-family:'DM Mono',monospace}
+  .util-track{height:6px;background:var(--bg);border-radius:99px;overflow:hidden}
+  .util-fill{height:100%;border-radius:99px;transition:width .6s cubic-bezier(.4,0,.2,1)}
+
+  /* Table */
+  table{width:100%;border-collapse:collapse;font-size:12px}
+  th{text-align:left;padding:8px 12px;color:var(--text3);font-weight:500;
+    font-size:11px;text-transform:uppercase;letter-spacing:.5px;border-bottom:1px solid var(--border)}
+  td{padding:10px 12px;border-bottom:1px solid var(--border)}
+  tr:last-child td{border-bottom:none}
+  tr:hover td{background:var(--bg)}
+  .badge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:99px;
+    font-size:10px;font-weight:600;letter-spacing:.3px}
+  .badge.HIGH{background:var(--red-l);color:var(--red)}
+  .badge.WARN{background:var(--yellow-l);color:var(--yellow)}
+  .badge.ZSCORE{background:var(--purple-l);color:var(--purple)}
+
+  /* Topology SVG */
+  .topo-wrap{overflow:hidden;border-radius:10px;background:var(--bg);
+    border:1px solid var(--border);padding:16px;min-height:280px;
+    display:flex;align-items:center;justify-content:center}
+  .topo-svg{width:100%;max-height:280px}
+  .topo-node{cursor:pointer;transition:opacity .2s}
+  .topo-node:hover{opacity:.85}
+  .topo-link{stroke:var(--border2);stroke-width:2;transition:stroke .3s,stroke-width .3s}
+  .topo-link.active{stroke:var(--blue);stroke-width:3}
+  .topo-link.busy{stroke:var(--yellow);stroke-width:3}
+  .topo-link.high{stroke:var(--red);stroke-width:4}
+
+  /* Topo legend */
+  .topo-legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:12px}
+  .legend-item{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text2)}
+  .legend-dot{width:10px;height:10px;border-radius:50%}
+  .legend-line{width:20px;height:3px;border-radius:2px}
+
+  /* Port detail popup */
+  .port-info{background:var(--surface);border:1px solid var(--border);
+    border-radius:10px;padding:12px 14px;margin-top:12px;
+    font-size:12px;min-height:60px}
+  .port-info-title{font-size:11px;font-weight:600;color:var(--text3);
+    text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px}
+
+  /* Rec */
+  .rec-card{border:1px solid var(--border);border-radius:12px;
+    margin-bottom:12px;overflow:hidden;transition:box-shadow .2s}
+  .rec-card:hover{box-shadow:var(--shadow2)}
+  .rec-card.pending{border-left:4px solid var(--yellow)}
+  .rec-card.applied{border-left:4px solid var(--green);opacity:.75}
+  .rec-card.dismissed{border-left:4px solid var(--border2);opacity:.5}
+  .rec-header{padding:14px 16px;background:var(--surface);
+    display:flex;justify-content:space-between;align-items:flex-start;cursor:pointer}
+  .rec-header:hover{background:var(--bg)}
+  .rec-title-row{display:flex;align-items:center;gap:8px;margin-bottom:5px;flex-wrap:wrap}
+  .rec-msg{font-size:13px;font-weight:500;color:var(--text)}
+  .rec-body{padding:0 16px 16px;border-top:1px solid var(--border);background:var(--bg)}
+  .cause-box{background:var(--surface);border:1px solid var(--border);
+    border-radius:8px;padding:12px 14px;margin:14px 0 12px}
+  .cause-label{font-size:10px;font-weight:600;text-transform:uppercase;
+    letter-spacing:.8px;color:var(--text3);margin-bottom:6px;display:flex;align-items:center;gap:5px}
+  .cause-text{font-size:12px;color:var(--text2);line-height:1.7}
+  .actions-label{font-size:10px;font-weight:600;text-transform:uppercase;
+    letter-spacing:.8px;color:var(--text3);margin-bottom:8px;display:flex;align-items:center;gap:5px}
+  .action-list{display:flex;flex-direction:column;gap:8px}
+  .action-item{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;
+    border:1px solid var(--border);border-radius:8px;background:var(--surface);
+    cursor:pointer;transition:all .15s}
+  .action-item:hover{border-color:var(--blue-m);background:var(--blue-l)}
+  .action-item.selected{border-color:var(--blue);background:var(--blue-l)}
+  .action-radio{width:16px;height:16px;border-radius:50%;border:2px solid var(--border2);
+    margin-top:2px;flex-shrink:0;transition:all .15s;display:flex;align-items:center;justify-content:center}
+  .action-item.selected .action-radio{border-color:var(--blue);background:var(--blue)}
+  .action-item.selected .action-radio::after{content:'';width:6px;height:6px;border-radius:50%;background:white}
+  .action-name{font-size:13px;font-weight:500;color:var(--text);margin-bottom:3px}
+  .action-desc{font-size:11px;color:var(--text3);line-height:1.5}
+  .action-tag{display:inline-flex;padding:2px 7px;border-radius:4px;font-size:10px;font-weight:600;margin-left:6px}
+  .tag-qos{background:var(--blue-l);color:var(--blue)}
+  .tag-block{background:var(--red-l);color:var(--red)}
+  .tag-monitor{background:var(--green-l);color:var(--green)}
+  .tag-investigate{background:var(--purple-l);color:var(--purple)}
+  .rec-footer{display:flex;justify-content:space-between;align-items:center;margin-top:12px}
+  .rec-meta{font-size:11px;color:var(--text3);font-family:'DM Mono',monospace}
+  .btn{padding:7px 16px;border-radius:8px;font-size:12px;font-weight:500;
+    cursor:pointer;border:none;font-family:'DM Sans',sans-serif;transition:all .15s}
+  .btn-apply{background:var(--blue);color:white}
+  .btn-apply:hover{background:#3a6fd0}
+  .btn-apply:disabled{background:var(--border2);color:var(--text3);cursor:not-allowed}
+  .btn-dismiss{background:var(--surface);color:var(--text2);border:1px solid var(--border)}
+  .btn-dismiss:hover{background:var(--bg)}
+  .status-pill{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;
+    border-radius:99px;font-size:11px;font-weight:500}
+  .status-pill.applied{background:var(--green-l);color:var(--green)}
+  .status-pill.dismissed{background:var(--bg);color:var(--text3)}
+  .status-pill.pending{background:var(--yellow-l);color:var(--yellow)}
+  .rec-count-badge{display:inline-flex;align-items:center;justify-content:center;
+    background:var(--yellow);color:white;width:20px;height:20px;
+    border-radius:99px;font-size:11px;font-weight:600;margin-left:8px}
+  .expand-icon{font-size:12px;color:var(--text3);transition:transform .2s;flex-shrink:0}
+  .rec-card.expanded .expand-icon{transform:rotate(180deg)}
+
+  .speed-bar-wrap{display:flex;align-items:center;gap:8px}
+  .speed-bar{flex:1;height:4px;background:var(--bg);border-radius:99px;overflow:hidden}
+  .speed-bar-fill{height:100%;border-radius:99px;background:var(--blue)}
+  .empty{text-align:center;padding:32px;color:var(--text3);font-size:13px}
+  canvas{max-height:220px}
+</style>
+</head>
+<body>
+
+<header class="header">
+  <div class="header-left">
+    <div class="logo">
+      <svg viewBox="0 0 20 20" fill="none" width="20" height="20">
+        <circle cx="10" cy="10" r="3" fill="white"/>
+        <circle cx="3" cy="5" r="2" fill="white" opacity=".7"/>
+        <circle cx="17" cy="5" r="2" fill="white" opacity=".7"/>
+        <circle cx="3" cy="15" r="2" fill="white" opacity=".7"/>
+        <circle cx="17" cy="15" r="2" fill="white" opacity=".7"/>
+        <line x1="10" y1="7" x2="4" y2="6" stroke="white" stroke-width="1" opacity=".5"/>
+        <line x1="10" y1="7" x2="16" y2="6" stroke="white" stroke-width="1" opacity=".5"/>
+        <line x1="10" y1="13" x2="4" y2="14" stroke="white" stroke-width="1" opacity=".5"/>
+        <line x1="10" y1="13" x2="16" y2="14" stroke="white" stroke-width="1" opacity=".5"/>
+      </svg>
+    </div>
+    <div>
+      <div class="h-title">SDN Traffic Monitor</div>
+      <div class="h-sub">OpenFlow 1.3 · Ryu Controller · Mininet</div>
+    </div>
+  </div>
+  <div style="display:flex;align-items:center;gap:12px">
+    <div class="status-dot"></div>
+    <span id="last-update" style="font-size:11px;color:var(--text3)">Đang tải...</span>
+  </div>
+</header>
+
+<main class="main">
+
+  <!-- Stats -->
+  <div class="stats">
+    <div class="stat-card accent-blue">
+      <div class="stat-label">Tổng bản ghi</div>
+      <div class="stat-val c-blue" id="total">—</div>
+      <div class="stat-sub">Port stats đã lưu</div>
+    </div>
+    <div class="stat-card accent-red">
+      <div class="stat-label">Tổng cảnh báo</div>
+      <div class="stat-val c-red" id="anomalies">—</div>
+      <div class="stat-sub">Phát hiện bất thường</div>
+    </div>
+    <div class="stat-card accent-red">
+      <div class="stat-label">Mức HIGH</div>
+      <div class="stat-val c-red" id="high">—</div>
+      <div class="stat-sub">Vượt ngưỡng cao</div>
+    </div>
+    <div class="stat-card accent-yellow">
+      <div class="stat-label">Mức WARN</div>
+      <div class="stat-val c-yellow" id="warn">—</div>
+      <div class="stat-sub">Cần theo dõi</div>
+    </div>
+    <div class="stat-card accent-purple">
+      <div class="stat-label">Mức ZSCORE</div>
+      <div class="stat-val c-purple" id="zscore">—</div>
+      <div class="stat-sub">Bất thường thống kê</div>
+    </div>
+  </div>
+
+  <!-- Chart + Util -->
+  <div class="grid-3">
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Biểu đồ giám sát</div>
+          <div class="card-sub" id="chart-sub">Băng thông theo thời gian thực</div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <div class="sw-tabs">
+            <button class="sw-tab active" onclick="setSwitch(1,this)">S1</button>
+            <button class="sw-tab" onclick="setSwitch(2,this)">S2</button>
+            <button class="sw-tab" onclick="setSwitch(3,this)">S3</button>
+          </div>
+          <div class="tabs">
+            <button class="tab active" onclick="setChart('bw',this)">Băng thông</button>
+            <button class="tab" onclick="setChart('util',this)">Utilization</button>
+            <button class="tab" onclick="setChart('flow',this)">Flow count</button>
+            <button class="tab" onclick="setChart('anomaly',this)">Cảnh báo</button>
+          </div>
+        </div>
+      </div>
+      <canvas id="mainChart"></canvas>
+    </div>
+    <div class="card">
+      <div class="card-header">
+        <div><div class="card-title">Link utilization</div><div class="card-sub">% so với 50 Mbps</div></div>
+      </div>
+      <div id="utilList"></div>
+    </div>
+  </div>
+
+  <!-- Topology + Port stats -->
+  <div class="grid-topo">
+
+    <!-- Topology -->
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Topology mạng</div>
+          <div class="card-sub">Nhấn vào switch hoặc host để xem chi tiết port</div>
+        </div>
+        <div style="display:flex;gap:6px;align-items:center">
+          <div style="font-size:11px;color:var(--text3)">Tự động cập nhật</div>
+          <div id="topo-dot" style="width:7px;height:7px;border-radius:50%;background:var(--green)"></div>
+        </div>
+      </div>
+
+      <!-- SVG Topology -->
+      <div class="topo-wrap">
+        <svg class="topo-svg" viewBox="0 0 520 260" id="topoSvg">
+          <defs>
+            <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5"
+              markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+              <path d="M2 1L8 5L2 9" fill="none" stroke="#d0d4e8" stroke-width="2"/>
+            </marker>
+          </defs>
+
+          <!-- Controller -->
+          <g class="topo-node" onclick="selectNode('controller',null)">
+            <rect x="195" y="8" width="130" height="36" rx="8"
+              fill="#eef3fd" stroke="#c5d6f8" stroke-width="1.5"/>
+            <text x="260" y="22" text-anchor="middle"
+              font-family="DM Sans" font-size="11" font-weight="600" fill="#4a7fe0">Ryu Controller</text>
+            <text x="260" y="36" text-anchor="middle"
+              font-family="DM Mono" font-size="9" fill="#9ca3af">127.0.0.1:6653</text>
+          </g>
+
+          <!-- Controller → Switch lines (dashed) -->
+          <line x1="120" y1="44" x2="200" y2="44" stroke="#c5d6f8" stroke-width="1.5" stroke-dasharray="5 3"/>
+          <line x1="260" y1="44" x2="260" y2="44" stroke="#c5d6f8" stroke-width="1.5" stroke-dasharray="5 3"/>
+          <line x1="400" y1="44" x2="320" y2="44" stroke="#c5d6f8" stroke-width="1.5" stroke-dasharray="5 3"/>
+          <line x1="120" y1="44" x2="120" y2="96" stroke="#c5d6f8" stroke-width="1" stroke-dasharray="4 3"/>
+          <line x1="260" y1="44" x2="260" y2="96" stroke="#c5d6f8" stroke-width="1" stroke-dasharray="4 3"/>
+          <line x1="400" y1="44" x2="400" y2="96" stroke="#c5d6f8" stroke-width="1" stroke-dasharray="4 3"/>
+
+          <!-- Switch links -->
+          <line id="link-s1-s2" class="topo-link" x1="160" y1="114" x2="220" y2="114"/>
+          <line id="link-s2-s3" class="topo-link" x1="300" y1="114" x2="360" y2="114"/>
+
+          <!-- Switch S1 -->
+          <g class="topo-node" onclick="selectNode('switch',1)" id="sw1">
+            <rect x="80" y="96" width="80" height="36" rx="8"
+              fill="#ffffff" stroke="#e8eaf2" stroke-width="1.5"/>
+            <text x="120" y="111" text-anchor="middle"
+              font-family="DM Sans" font-size="11" font-weight="600" fill="#1a1d2e">Switch s1</text>
+            <text x="120" y="124" text-anchor="middle"
+              font-family="DM Mono" font-size="9" fill="#9ca3af" id="sw1-stat">0 Mbps</text>
+          </g>
+
+          <!-- Switch S2 -->
+          <g class="topo-node" onclick="selectNode('switch',2)" id="sw2">
+            <rect x="220" y="96" width="80" height="36" rx="8"
+              fill="#ffffff" stroke="#e8eaf2" stroke-width="1.5"/>
+            <text x="260" y="111" text-anchor="middle"
+              font-family="DM Sans" font-size="11" font-weight="600" fill="#1a1d2e">Switch s2</text>
+            <text x="260" y="124" text-anchor="middle"
+              font-family="DM Mono" font-size="9" fill="#9ca3af" id="sw2-stat">0 Mbps</text>
+          </g>
+
+          <!-- Switch S3 -->
+          <g class="topo-node" onclick="selectNode('switch',3)" id="sw3">
+            <rect x="360" y="96" width="80" height="36" rx="8"
+              fill="#ffffff" stroke="#e8eaf2" stroke-width="1.5"/>
+            <text x="400" y="111" text-anchor="middle"
+              font-family="DM Sans" font-size="11" font-weight="600" fill="#1a1d2e">Switch s3</text>
+            <text x="400" y="124" text-anchor="middle"
+              font-family="DM Mono" font-size="9" fill="#9ca3af" id="sw3-stat">0 Mbps</text>
+          </g>
+
+          <!-- Host lines S1 -->
+          <line x1="40"  y1="200" x2="100" y2="132"/>
+          <line x1="120" y1="200" x2="120" y2="132"/>
+          <line x1="200" y1="200" x2="140" y2="132"/>
+
+          <!-- Host lines S2 -->
+          <line x1="240" y1="200" x2="250" y2="132"/>
+          <line x1="280" y1="200" x2="270" y2="132"/>
+
+          <!-- Host lines S3 -->
+          <line x1="340" y1="200" x2="380" y2="132"/>
+          <line x1="400" y1="200" x2="400" y2="132"/>
+          <line x1="470" y1="200" x2="420" y2="132"/>
+
+          <!-- Host lines styling -->
+          <style>
+            line:not(.topo-link){stroke:#e8eaf2;stroke-width:1.2}
+          </style>
+
+          <!-- Hosts S1 -->
+          <g class="topo-node" onclick="selectNode('host','h1')">
+            <circle cx="40" cy="210" r="18" fill="#f7f8fc" stroke="#e8eaf2" stroke-width="1.5"/>
+            <text x="40" y="208" text-anchor="middle" font-family="DM Sans" font-size="10" font-weight="600" fill="#6b7280">h1</text>
+            <text x="40" y="220" text-anchor="middle" font-family="DM Mono" font-size="8" fill="#9ca3af">.1</text>
+          </g>
+          <g class="topo-node" onclick="selectNode('host','h2')">
+            <circle cx="120" cy="210" r="18" fill="#f7f8fc" stroke="#e8eaf2" stroke-width="1.5"/>
+            <text x="120" y="208" text-anchor="middle" font-family="DM Sans" font-size="10" font-weight="600" fill="#6b7280">h2</text>
+            <text x="120" y="220" text-anchor="middle" font-family="DM Mono" font-size="8" fill="#9ca3af">.2</text>
+          </g>
+          <g class="topo-node" onclick="selectNode('host','h3')">
+            <circle cx="200" cy="210" r="18" fill="#f7f8fc" stroke="#e8eaf2" stroke-width="1.5"/>
+            <text x="200" y="208" text-anchor="middle" font-family="DM Sans" font-size="10" font-weight="600" fill="#6b7280">h3</text>
+            <text x="200" y="220" text-anchor="middle" font-family="DM Mono" font-size="8" fill="#9ca3af">.3</text>
+          </g>
+
+          <!-- Hosts S2 -->
+          <g class="topo-node" onclick="selectNode('host','h4')">
+            <circle cx="240" cy="210" r="18" fill="#f7f8fc" stroke="#e8eaf2" stroke-width="1.5"/>
+            <text x="240" y="208" text-anchor="middle" font-family="DM Sans" font-size="10" font-weight="600" fill="#6b7280">h4</text>
+            <text x="240" y="220" text-anchor="middle" font-family="DM Mono" font-size="8" fill="#9ca3af">.4</text>
+          </g>
+          <g class="topo-node" onclick="selectNode('host','h5')">
+            <circle cx="280" cy="210" r="18" fill="#f7f8fc" stroke="#e8eaf2" stroke-width="1.5"/>
+            <text x="280" y="208" text-anchor="middle" font-family="DM Sans" font-size="10" font-weight="600" fill="#6b7280">h5</text>
+            <text x="280" y="220" text-anchor="middle" font-family="DM Mono" font-size="8" fill="#9ca3af">.5</text>
+          </g>
+
+          <!-- Hosts S3 -->
+          <g class="topo-node" onclick="selectNode('host','h6')">
+            <circle cx="340" cy="210" r="18" fill="#f7f8fc" stroke="#e8eaf2" stroke-width="1.5"/>
+            <text x="340" y="208" text-anchor="middle" font-family="DM Sans" font-size="10" font-weight="600" fill="#6b7280">h6</text>
+            <text x="340" y="220" text-anchor="middle" font-family="DM Mono" font-size="8" fill="#9ca3af">.6</text>
+          </g>
+          <g class="topo-node" onclick="selectNode('host','h7')">
+            <circle cx="400" cy="210" r="18" fill="#f7f8fc" stroke="#e8eaf2" stroke-width="1.5"/>
+            <text x="400" y="208" text-anchor="middle" font-family="DM Sans" font-size="10" font-weight="600" fill="#6b7280">h7</text>
+            <text x="400" y="220" text-anchor="middle" font-family="DM Mono" font-size="8" fill="#9ca3af">.7</text>
+          </g>
+          <g class="topo-node" onclick="selectNode('host','h8')">
+            <circle cx="470" cy="210" r="18" fill="#f7f8fc" stroke="#e8eaf2" stroke-width="1.5"/>
+            <text x="470" y="208" text-anchor="middle" font-family="DM Sans" font-size="10" font-weight="600" fill="#6b7280">h8</text>
+            <text x="470" y="220" text-anchor="middle" font-family="DM Mono" font-size="8" fill="#9ca3af">.8</text>
+          </g>
+
+          <!-- Traffic flow labels on links -->
+          <text id="lbl-s1s2" x="190" y="108" text-anchor="middle"
+            font-family="DM Mono" font-size="9" fill="#9ca3af"></text>
+          <text id="lbl-s2s3" x="330" y="108" text-anchor="middle"
+            font-family="DM Mono" font-size="9" fill="#9ca3af"></text>
+        </svg>
+      </div>
+
+      <!-- Legend -->
+      <div class="topo-legend">
+        <div class="legend-item">
+          <div class="legend-line" style="background:var(--border2)"></div>
+          <span>Bình thường</span>
+        </div>
+        <div class="legend-item">
+          <div class="legend-line" style="background:var(--blue)"></div>
+          <span>Có traffic</span>
+        </div>
+        <div class="legend-item">
+          <div class="legend-line" style="background:var(--yellow)"></div>
+          <span>Tải cao (>50%)</span>
+        </div>
+        <div class="legend-item">
+          <div class="legend-line" style="background:var(--red)"></div>
+          <span>Nguy hiểm (>80%)</span>
+        </div>
+      </div>
+
+      <!-- Node detail -->
+      <div class="port-info" id="nodeInfo">
+        <div class="port-info-title">Chi tiết node</div>
+        <div style="color:var(--text3);font-size:12px">Nhấn vào switch hoặc host trên topology để xem thông tin chi tiết</div>
+      </div>
+    </div>
+
+    <!-- Port stats table -->
+    <div class="card">
+      <div class="card-header">
+        <div><div class="card-title">Thống kê port</div><div class="card-sub">Tất cả switch — 60s gần nhất</div></div>
+        <div class="sw-tabs">
+          <button class="sw-tab active" onclick="setPortSw('all',this)">Tất cả</button>
+          <button class="sw-tab" onclick="setPortSw(1,this)">S1</button>
+          <button class="sw-tab" onclick="setPortSw(2,this)">S2</button>
+          <button class="sw-tab" onclick="setPortSw(3,this)">S3</button>
+        </div>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Switch</th><th>Port</th>
+            <th>RX</th><th>TX</th><th>Peak</th><th>Util%</th>
+          </tr>
+        </thead>
+        <tbody id="portTable"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Top + Anomaly -->
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-header">
+        <div><div class="card-title">Top port băng thông cao</div><div class="card-sub">60 giây gần nhất</div></div>
+      </div>
+      <table>
+        <thead><tr><th>#</th><th>Port</th><th>RX</th><th>TX</th><th>Peak</th><th>Tốc độ</th></tr></thead>
+        <tbody id="topTable"></tbody>
+      </table>
+    </div>
+    <div class="card">
+      <div class="card-header">
+        <div><div class="card-title">Cảnh báo gần nhất</div><div class="card-sub">20 sự kiện mới nhất</div></div>
+      </div>
+      <table>
+        <thead><tr><th>Thời gian</th><th>Switch</th><th>Port</th><th>Mức</th><th>Giá trị</th></tr></thead>
+        <tbody id="anomalyTable"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Recommendations -->
+  <div class="card" style="margin-bottom:16px">
+    <div class="card-header">
+      <div>
+        <div class="card-title">
+          Khuyến nghị hành động
+          <span class="rec-count-badge" id="rec-badge" style="display:none">0</span>
+        </div>
+        <div class="card-sub">Nhấn vào mỗi khuyến nghị để xem nguyên nhân và chọn hành động xử lý</div>
+      </div>
+      <div class="tabs">
+        <button class="tab active" onclick="setRecFilter('all',this)">Tất cả</button>
+        <button class="tab" onclick="setRecFilter('pending',this)">Chờ xử lý</button>
+        <button class="tab" onclick="setRecFilter('applied',this)">Đã áp dụng</button>
+        <button class="tab" onclick="setRecFilter('dismissed',this)">Đã bỏ qua</button>
+      </div>
+    </div>
+    <div id="recPanel"></div>
+  </div>
+
+</main>
+
+<script>
+const API = 'http://127.0.0.1:8080';
+let currentSwitch=1, currentChart='bw', recFilter='all', portSwFilter='all';
+let allRecs=[], mainChartObj=null, flowHistory={};
+const selectedActions={};
+let latestPortStats=[];
+
+// ── Chart ──────────────────────────────────────────────────────────
+const chartDefaults={
+  plugins:{legend:{labels:{color:'#6b7280',font:{size:11,family:'DM Sans'},boxWidth:12}}},
+  scales:{
+    x:{ticks:{color:'#9ca3af',font:{size:10,family:'DM Mono'},maxTicksLimit:8},grid:{color:'#f0f2f8'}},
+    y:{ticks:{color:'#9ca3af',font:{size:10}},grid:{color:'#f0f2f8'},beginAtZero:true}
+  },
+  animation:{duration:400},responsive:true,maintainAspectRatio:true
+};
+function initChart(type,data,opts={}){
+  const ctx=document.getElementById('mainChart').getContext('2d');
+  if(mainChartObj) mainChartObj.destroy();
+  mainChartObj=new Chart(ctx,{type,data,options:{...chartDefaults,...opts}});
+}
+async function buildBwChart(){
+  document.getElementById('chart-sub').textContent=`Băng thông s${currentSwitch} — port 1 & 2 (Mbps)`;
+  const p1=await fetch(`${API}/api/history/${currentSwitch}/1`).then(r=>r.json()).catch(()=>[]);
+  const p2=await fetch(`${API}/api/history/${currentSwitch}/2`).then(r=>r.json()).catch(()=>[]);
+  const labels=p1.map(r=>new Date(r.timestamp*1000).toLocaleTimeString('vi'));
+  initChart('line',{labels,datasets:[
+    {label:'Port 1 RX',data:p1.map(r=>+(r.speed_rx/1e6).toFixed(2)),
+      borderColor:'#4a7fe0',backgroundColor:'rgba(74,127,224,0.08)',tension:.4,fill:true,pointRadius:2},
+    {label:'Port 1 TX',data:p1.map(r=>+(r.speed_tx/1e6).toFixed(2)),
+      borderColor:'#8b5cf6',tension:.4,fill:false,pointRadius:2},
+    {label:'Port 2 RX',data:p2.map(r=>+(r.speed_rx/1e6).toFixed(2)),
+      borderColor:'#3ab889',tension:.4,fill:false,pointRadius:2,borderDash:[4,2]},
+  ]},{scales:{...chartDefaults.scales,y:{...chartDefaults.scales.y,
+    title:{display:true,text:'Mbps',color:'#9ca3af',font:{size:10}}}}});
+}
+async function buildUtilChart(){
+  document.getElementById('chart-sub').textContent='Link utilization % theo port';
+  const rows=await fetch(`${API}/api/utilization`).then(r=>r.json()).catch(()=>[]);
+  const f=rows.filter(r=>r.dpid==currentSwitch);
+  initChart('bar',{labels:f.map(r=>`Port ${r.port_no}`),datasets:[{
+    label:'Utilization %',data:f.map(r=>r.utilization_pct),
+    backgroundColor:f.map(r=>r.utilization_pct>=80?'#e05a4a':r.utilization_pct>=50?'#f5a623':'#4a7fe0'),
+    borderRadius:6,borderSkipped:false
+  }]},{scales:{...chartDefaults.scales,y:{...chartDefaults.scales.y,max:100,
+    title:{display:true,text:'%',color:'#9ca3af',font:{size:10}}}}});
+}
+async function buildFlowChart(){
+  document.getElementById('chart-sub').textContent='Số flow active theo thời gian';
+  const key=`s${currentSwitch}`;
+  if(!flowHistory[key]) flowHistory[key]=[];
+  const rows=await fetch(`${API}/api/port_stats`).then(r=>r.json()).catch(()=>[]);
+  const now=new Date().toLocaleTimeString('vi');
+  flowHistory[key].push({t:now,v:rows.filter(r=>r.dpid==currentSwitch).length*8});
+  if(flowHistory[key].length>20) flowHistory[key].shift();
+  initChart('line',{labels:flowHistory[key].map(r=>r.t),datasets:[{
+    label:'Active flows',data:flowHistory[key].map(r=>r.v),
+    borderColor:'#f5a623',backgroundColor:'rgba(245,166,35,0.1)',tension:.4,fill:true,pointRadius:3
+  }]},{});
+}
+async function buildAnomalyChart(){
+  document.getElementById('chart-sub').textContent='Phân bố cảnh báo theo mức độ';
+  const rows=await fetch(`${API}/api/anomalies`).then(r=>r.json()).catch(()=>[]);
+  const high=rows.filter(r=>r.level==='HIGH').length;
+  const warn=rows.filter(r=>r.level==='WARN').length;
+  const zsc=rows.filter(r=>r.level==='ZSCORE').length;
+  initChart('doughnut',{labels:['HIGH','WARN','ZSCORE'],datasets:[{
+    data:[high,warn,zsc],backgroundColor:['#e05a4a','#f5a623','#8b5cf6'],borderWidth:0,hoverOffset:6
+  }]},{cutout:'65%',plugins:{legend:{position:'bottom',labels:{color:'#6b7280',font:{size:11},padding:12}}},
+    scales:{x:{display:false},y:{display:false}}});
+}
+async function refreshChart(){
+  if(currentChart==='bw')           await buildBwChart();
+  else if(currentChart==='util')    await buildUtilChart();
+  else if(currentChart==='flow')    await buildFlowChart();
+  else if(currentChart==='anomaly') await buildAnomalyChart();
+}
+function setChart(t,btn){
+  currentChart=t;
+  document.querySelectorAll('.tabs .tab').forEach(b=>{if(!b.closest('.sw-tabs'))b.classList.remove('active')});
+  btn.classList.add('active');
+  refreshChart();
+}
+function setSwitch(n,btn){
+  currentSwitch=n;
+  document.querySelectorAll('.sw-tab').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  refreshChart();
+}
+
+// ── Topology ───────────────────────────────────────────────────────
+function updateTopology(portStats){
+  // Tính tổng speed cho mỗi switch
+  const swSpeed={1:0,2:0,3:0};
+  portStats.forEach(r=>{
+    if(r.dpid in swSpeed) swSpeed[r.dpid]+=(r.avg_rx||0)+(r.avg_tx||0);
+  });
+
+  // Cập nhật text tốc độ trên switch
+  [1,2,3].forEach(s=>{
+    const el=document.getElementById(`sw${s}-stat`);
+    if(el) el.textContent=`${(swSpeed[s]/1e6/2).toFixed(1)} Mbps`;
+
+    // Màu border switch theo tải
+    const sw=document.getElementById(`sw${s}`);
+    if(sw){
+      const rect=sw.querySelector('rect');
+      const spd=swSpeed[s]/2;
+      if(spd>20e6){
+        rect.setAttribute('stroke','#e05a4a');
+        rect.setAttribute('fill','#fef0ee');
+      } else if(spd>10e6){
+        rect.setAttribute('stroke','#f5a623');
+        rect.setAttribute('fill','#fef8ee');
+      } else if(spd>0){
+        rect.setAttribute('stroke','#4a7fe0');
+        rect.setAttribute('fill','#eef3fd');
+      } else {
+        rect.setAttribute('stroke','#e8eaf2');
+        rect.setAttribute('fill','#ffffff');
+      }
+    }
+  });
+
+  // Cập nhật màu link S1-S2 (dựa theo port 1 của s1)
+  const s1p1=portStats.find(r=>r.dpid==1&&r.port_no==1);
+  const s2p2=portStats.find(r=>r.dpid==2&&r.port_no==2);
+  const linkS1S2=document.getElementById('link-s1-s2');
+  const lblS1S2=document.getElementById('lbl-s1s2');
+  if(linkS1S2&&s1p1){
+    const spd=(s1p1.avg_rx||0)+(s1p1.avg_tx||0);
+    const pct=spd/(50e6)*100;
+    if(pct>80){linkS1S2.setAttribute('class','topo-link high');}
+    else if(pct>30){linkS1S2.setAttribute('class','topo-link busy');}
+    else if(spd>0){linkS1S2.setAttribute('class','topo-link active');}
+    else{linkS1S2.setAttribute('class','topo-link');}
+    if(lblS1S2) lblS1S2.textContent=spd>0?`${(spd/1e6).toFixed(1)}M`:'';
+  }
+
+  // Link S2-S3
+  const s2p2b=portStats.find(r=>r.dpid==2&&r.port_no==2);
+  const linkS2S3=document.getElementById('link-s2-s3');
+  const lblS2S3=document.getElementById('lbl-s2s3');
+  if(linkS2S3&&s2p2b){
+    const spd=(s2p2b.avg_rx||0)+(s2p2b.avg_tx||0);
+    const pct=spd/(50e6)*100;
+    if(pct>80){linkS2S3.setAttribute('class','topo-link high');}
+    else if(pct>30){linkS2S3.setAttribute('class','topo-link busy');}
+    else if(spd>0){linkS2S3.setAttribute('class','topo-link active');}
+    else{linkS2S3.setAttribute('class','topo-link');}
+    if(lblS2S3) lblS2S3.textContent=spd>0?`${(spd/1e6).toFixed(1)}M`:'';
+  }
+}
+
+const hostInfo={
+  h1:{ip:'10.0.0.1',mac:'00:00:00:00:00:01',sw:'s1',port:'eth2'},
+  h2:{ip:'10.0.0.2',mac:'00:00:00:00:00:02',sw:'s1',port:'eth3'},
+  h3:{ip:'10.0.0.3',mac:'00:00:00:00:00:03',sw:'s1',port:'eth4'},
+  h4:{ip:'10.0.0.4',mac:'00:00:00:00:00:04',sw:'s2',port:'eth3'},
+  h5:{ip:'10.0.0.5',mac:'00:00:00:00:00:05',sw:'s2',port:'eth4'},
+  h6:{ip:'10.0.0.6',mac:'00:00:00:00:00:06',sw:'s3',port:'eth2'},
+  h7:{ip:'10.0.0.7',mac:'00:00:00:00:00:07',sw:'s3',port:'eth3'},
+  h8:{ip:'10.0.0.8',mac:'00:00:00:00:00:08',sw:'s3',port:'eth4'},
+};
+
+function selectNode(type, id){
+  const info=document.getElementById('nodeInfo');
+  if(type==='controller'){
+    info.innerHTML=`<div class="port-info-title">Ryu Controller</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12px">
+        <div><span style="color:var(--text3)">Địa chỉ:</span> <span style="font-family:'DM Mono',monospace">127.0.0.1:6653</span></div>
+        <div><span style="color:var(--text3)">Giao thức:</span> <span>OpenFlow 1.3</span></div>
+        <div><span style="color:var(--text3)">Switch kết nối:</span> <span style="color:var(--green);font-weight:600">s1, s2, s3</span></div>
+        <div><span style="color:var(--text3)">Trạng thái:</span> <span style="color:var(--green)">● Hoạt động</span></div>
+      </div>`;
+  } else if(type==='switch'){
+    const ports=latestPortStats.filter(r=>r.dpid==id);
+    const totalSpd=ports.reduce((a,r)=>(a+(r.avg_rx||0)+(r.avg_tx||0)),0);
+    info.innerHTML=`<div class="port-info-title">Switch s${id} — Chi tiết port</div>
+      <div style="margin-bottom:8px;font-size:12px;color:var(--text2)">
+        Tổng băng thông: <strong style="color:var(--blue)">${(totalSpd/1e6/2).toFixed(1)} Mbps</strong>
+        · ${ports.length} ports active
+      </div>
+      <table style="font-size:11px">
+        <thead><tr>
+          <th style="padding:4px 8px">Port</th>
+          <th style="padding:4px 8px">RX (Mbps)</th>
+          <th style="padding:4px 8px">TX (Mbps)</th>
+          <th style="padding:4px 8px">Util%</th>
+          <th style="padding:4px 8px">Trạng thái</th>
+        </tr></thead>
+        <tbody>
+          ${ports.map(r=>{
+            const rx=(r.avg_rx||0)/1e6;
+            const tx=(r.avg_tx||0)/1e6;
+            const pct=((r.avg_rx||0)+(r.avg_tx||0))/(50e6)*100;
+            const st=pct>80?`<span style="color:var(--red)">● Cao</span>`:
+                     pct>30?`<span style="color:var(--yellow)">● Trung bình</span>`:
+                     rx+tx>0?`<span style="color:var(--blue)">● Có traffic</span>`:
+                     `<span style="color:var(--text3)">○ Rỗi</span>`;
+            return `<tr>
+              <td style="padding:4px 8px;font-family:'DM Mono',monospace;font-weight:500">eth${r.port_no}</td>
+              <td style="padding:4px 8px;color:var(--blue)">${rx.toFixed(2)}</td>
+              <td style="padding:4px 8px;color:var(--purple)">${tx.toFixed(2)}</td>
+              <td style="padding:4px 8px">${pct.toFixed(1)}%</td>
+              <td style="padding:4px 8px">${st}</td>
+            </tr>`;
+          }).join('')}
+        </tbody>
+      </table>`;
+  } else if(type==='host'){
+    const h=hostInfo[id];
+    info.innerHTML=`<div class="port-info-title">Host ${id}</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12px">
+        <div><span style="color:var(--text3)">IP:</span>
+          <span style="font-family:'DM Mono',monospace;font-weight:500">${h.ip}</span></div>
+        <div><span style="color:var(--text3)">MAC:</span>
+          <span style="font-family:'DM Mono',monospace">${h.mac}</span></div>
+        <div><span style="color:var(--text3)">Kết nối:</span>
+          <span style="font-weight:500">${h.sw} · ${h.port}</span></div>
+        <div><span style="color:var(--text3)">Trạng thái:</span>
+          <span style="color:var(--green)">● Online</span></div>
+      </div>`;
+  }
+}
+
+// ── Port stats table ───────────────────────────────────────────────
+function setPortSw(f,btn){
+  portSwFilter=f;
+  document.querySelectorAll('#portTable').forEach(()=>{});
+  document.querySelectorAll('.card .sw-tabs .sw-tab').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  renderPortTable();
+}
+function renderPortTable(){
+  const rows=portSwFilter==='all'?latestPortStats:latestPortStats.filter(r=>r.dpid==portSwFilter);
+  const tbody=document.getElementById('portTable');
+  if(!rows.length){tbody.innerHTML='<tr><td colspan="6" class="empty">Chưa có dữ liệu</td></tr>';return;}
+  tbody.innerHTML=rows.map(r=>{
+    const rx=(r.avg_rx||0)/1e6;
+    const tx=(r.avg_tx||0)/1e6;
+    const peak=(r.peak||0)/1e6;
+    const pct=Math.min(((r.avg_rx||0)+(r.avg_tx||0))/(50e6)*100,100);
+    const pctColor=pct>=80?'var(--red)':pct>=50?'var(--yellow)':'var(--blue)';
+    return `<tr>
+      <td style="font-family:'DM Mono',monospace;font-size:12px;font-weight:500">s${r.dpid}</td>
+      <td style="font-family:'DM Mono',monospace;font-size:12px">eth${r.port_no}</td>
+      <td style="font-size:12px;color:var(--blue)">${rx.toFixed(2)}M</td>
+      <td style="font-size:12px;color:var(--purple)">${tx.toFixed(2)}M</td>
+      <td style="font-size:12px;font-weight:500">${peak.toFixed(2)}M</td>
+      <td>
+        <div style="display:flex;align-items:center;gap:6px">
+          <div style="flex:1;height:4px;background:var(--bg);border-radius:99px;overflow:hidden;min-width:40px">
+            <div style="height:100%;border-radius:99px;background:${pctColor};width:${pct}%"></div>
+          </div>
+          <span style="font-size:10px;font-family:'DM Mono',monospace;color:${pctColor};min-width:30px">${pct.toFixed(0)}%</span>
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+// ── Util bars ──────────────────────────────────────────────────────
+async function refreshUtil(){
+  const rows=await fetch(`${API}/api/utilization`).then(r=>r.json()).catch(()=>[]);
+  const list=document.getElementById('utilList');
+  if(!rows.length){list.innerHTML='<div class="empty">Chưa có dữ liệu</div>';return;}
+  list.innerHTML=rows.map(r=>{
+    const pct=Math.min(r.utilization_pct,100);
+    const color=pct>=80?'var(--red)':pct>=50?'var(--yellow)':'var(--blue)';
+    return `<div class="util-item">
+      <div class="util-row">
+        <span class="util-name">s${r.dpid} · p${r.port_no}</span>
+        <span class="util-pct" style="color:${color}">${pct}%</span>
+      </div>
+      <div class="util-track"><div class="util-fill" style="width:${pct}%;background:${color}"></div></div>
+    </div>`;
+  }).join('');
+}
+
+// ── Top table ──────────────────────────────────────────────────────
+async function refreshTop(){
+  const rows=await fetch(`${API}/api/port_stats`).then(r=>r.json()).catch(()=>[]);
+  latestPortStats=rows;
+  updateTopology(rows);
+  renderPortTable();
+  const tbody=document.getElementById('topTable');
+  if(!rows.length){tbody.innerHTML='<tr><td colspan="6" class="empty">Chưa có traffic</td></tr>';return;}
+  const maxPeak=Math.max(...rows.map(r=>r.peak||0),1);
+  tbody.innerHTML=rows.slice(0,8).map((r,i)=>`<tr>
+    <td style="font-family:'DM Mono',monospace;color:var(--text3)">${i+1}</td>
+    <td style="font-family:'DM Mono',monospace;font-size:12px;font-weight:500">s${r.dpid}·p${r.port_no}</td>
+    <td style="font-size:12px;color:var(--blue)">${((r.avg_rx||0)/1e6).toFixed(1)}M</td>
+    <td style="font-size:12px;color:var(--purple)">${((r.avg_tx||0)/1e6).toFixed(1)}M</td>
+    <td style="font-size:12px;font-weight:500">${((r.peak||0)/1e6).toFixed(1)}M</td>
+    <td><div class="speed-bar-wrap"><div class="speed-bar">
+      <div class="speed-bar-fill" style="width:${Math.min((r.peak||0)/maxPeak*100,100)}%"></div>
+    </div></div></td>
+  </tr>`).join('');
+}
+
+// ── Anomaly table ──────────────────────────────────────────────────
+async function refreshAnomalies(){
+  const rows=await fetch(`${API}/api/anomalies`).then(r=>r.json()).catch(()=>[]);
+  const tbody=document.getElementById('anomalyTable');
+  if(!rows.length){tbody.innerHTML='<tr><td colspan="5" class="empty">Chưa có cảnh báo</td></tr>';return;}
+  tbody.innerHTML=rows.map(r=>`<tr>
+    <td style="font-family:'DM Mono',monospace;color:var(--text3);font-size:11px">${r.time}</td>
+    <td style="font-family:'DM Mono',monospace;font-size:12px">s${r.dpid}</td>
+    <td style="font-family:'DM Mono',monospace;font-size:12px">${r.port_no}</td>
+    <td><span class="badge ${r.level}">${r.level}</span></td>
+    <td style="font-family:'DM Mono',monospace;font-size:12px">${(r.value/1e6).toFixed(1)} Mbps</td>
+  </tr>`).join('');
+}
+
+// ── Recommendations ────────────────────────────────────────────────
+const tagClass={QoS:'tag-qos',BLOCK:'tag-block',MONITOR:'tag-monitor',INVESTIGATE:'tag-investigate'};
+const tagLabel={QoS:'QoS',BLOCK:'Block',MONITOR:'Monitor',INVESTIGATE:'Investigate'};
+
+function setRecFilter(f,btn){
+  recFilter=f;
+  document.querySelectorAll('.card>.card-header .tabs .tab').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  renderRecs();
+}
+function renderRecs(){
+  const filtered=recFilter==='all'?allRecs:allRecs.filter(r=>r.status===recFilter);
+  const panel=document.getElementById('recPanel');
+  if(!filtered.length){panel.innerHTML='<div class="empty">Không có khuyến nghị nào</div>';return;}
+  panel.innerHTML=filtered.map(r=>{
+    const isPending=r.status==='pending';
+    const statusEl={
+      pending:`<span class="status-pill pending">⏳ Chờ xử lý</span>`,
+      applied:`<span class="status-pill applied">✓ Đã áp dụng${r.chosen_action?' — '+r.chosen_action:''}</span>`,
+      dismissed:`<span class="status-pill dismissed">✗ Bỏ qua</span>`,
+    }[r.status]||'';
+    let actions=[];
+    try{actions=JSON.parse(r.actions_json||'[]');}catch(e){}
+    const actionsHTML=isPending&&actions.length?`
+      <div class="actions-label"><span>⚡</span> Chọn hành động xử lý</div>
+      <div class="action-list">
+        ${actions.map(a=>{
+          const isSel=selectedActions[r.id]===a.id;
+          return `<div class="action-item ${isSel?'selected':''}"
+            onclick="selectAction(${r.id},'${a.id}','${a.type}',${a.param||0},this)">
+            <div class="action-radio"></div>
+            <div style="flex:1">
+              <div class="action-name">${a.label}
+                <span class="action-tag ${tagClass[a.type]||'tag-monitor'}">${tagLabel[a.type]||a.type}</span>
+              </div>
+              <div class="action-desc">${a.desc}</div>
+            </div>
+          </div>`;
+        }).join('')}
+      </div>` : '';
+    return `<div class="rec-card ${r.status}" id="rec-${r.id}">
+      <div class="rec-header" onclick="toggleRec(${r.id})">
+        <div style="flex:1">
+          <div class="rec-title-row">
+            <span class="badge ${r.level}">${r.level}</span>
+            <span class="action-tag ${tagClass[r.action_type]||'tag-monitor'}"
+              style="display:inline-flex;padding:2px 7px;border-radius:4px;font-size:10px;font-weight:600">
+              ${tagLabel[r.action_type]||r.action_type}</span>
+            <span style="font-size:11px;color:var(--text3);font-family:'DM Mono',monospace">s${r.dpid} · port ${r.port_no}</span>
+          </div>
+          <div class="rec-msg">${r.message}</div>
+          <div style="font-size:11px;color:var(--text3);margin-top:4px;font-family:'DM Mono',monospace">${r.time}</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;margin-left:12px">
+          ${statusEl}
+          <span class="expand-icon">▼</span>
+        </div>
+      </div>
+      <div class="rec-body" id="rec-body-${r.id}" style="display:none;padding-top:14px">
+        <div class="cause-box">
+          <div class="cause-label"><span>🔍</span> Phân tích nguyên nhân</div>
+          <div class="cause-text">${r.root_cause||'Chưa có phân tích nguyên nhân'}</div>
+        </div>
+        ${actionsHTML}
+        ${isPending?`
+        <div class="rec-footer">
+          <span class="rec-meta">ID #${r.id}</span>
+          <div style="display:flex;gap:8px">
+            <button class="btn btn-dismiss" onclick="dismissRec(${r.id})">Bỏ qua</button>
+            <button class="btn btn-apply" id="btn-apply-${r.id}" onclick="applyRec(${r.id})"
+              ${actions.length&&!selectedActions[r.id]?'disabled':''}>
+              ${actions.length?'Áp dụng hành động đã chọn':'Áp dụng'}
+            </button>
+          </div>
+        </div>`:`
+        <div style="padding-top:8px"><span class="rec-meta">ID #${r.id} · ${statusEl}</span></div>`}
+      </div>
+    </div>`;
+  }).join('');
+}
+function toggleRec(id){
+  const body=document.getElementById(`rec-body-${id}`);
+  const card=document.getElementById(`rec-${id}`);
+  const isOpen=body.style.display!=='none';
+  body.style.display=isOpen?'none':'block';
+  card.classList.toggle('expanded',!isOpen);
+}
+function selectAction(recId,actionId,actionType,param,el){
+  selectedActions[recId]=actionId;
+  selectedActions[`${recId}_type`]=actionType;
+  selectedActions[`${recId}_param`]=param;
+  el.closest('.action-list').querySelectorAll('.action-item').forEach(i=>{
+    i.classList.remove('selected');
+    i.querySelector('.action-radio').innerHTML='';
+  });
+  el.classList.add('selected');
+  const btn=document.getElementById(`btn-apply-${recId}`);
+  if(btn) btn.disabled=false;
+}
+async function applyRec(id){
+  const actionType=selectedActions[`${id}_type`];
+  const param=selectedActions[`${id}_param`]||0;
+  const actionId=selectedActions[id];
+  const url=actionType?`${API}/api/recommendations/${id}/choose`:`${API}/api/recommendations/${id}/apply`;
+  const body=actionType?JSON.stringify({action_id:actionId,action_type:actionType,param}):undefined;
+  const headers=actionType?{'Content-Type':'application/json'}:{};
+  const res=await fetch(url,{method:'POST',headers,body}).catch(()=>null);
+  if(res){const data=await res.json().catch(()=>({}));if(data.action)alert(`Kết quả: ${data.action}`);}
+  await refreshRecs();
+}
+async function dismissRec(id){
+  await fetch(`${API}/api/recommendations/${id}/dismiss`,{method:'POST'}).catch(()=>{});
+  await refreshRecs();
+}
+async function refreshRecs(){
+  allRecs=await fetch(`${API}/api/recommendations`).then(r=>r.json()).catch(()=>[]);
+  const pending=allRecs.filter(r=>r.status==='pending').length;
+  const badge=document.getElementById('rec-badge');
+  badge.textContent=pending;
+  badge.style.display=pending?'inline-flex':'none';
+  renderRecs();
+}
+
+// ── Summary ────────────────────────────────────────────────────────
+async function refreshSummary(){
+  const s=await fetch(`${API}/api/summary`).then(r=>r.json()).catch(()=>null);
+  if(!s) return;
+  document.getElementById('total').textContent=s.total_records.toLocaleString();
+  document.getElementById('anomalies').textContent=s.total_anomalies;
+  document.getElementById('high').textContent=s.high;
+  document.getElementById('warn').textContent=s.warn;
+  document.getElementById('zscore').textContent=s.zscore||0;
+  document.getElementById('last-update').textContent='Cập nhật: '+new Date().toLocaleTimeString('vi');
+}
+
+async function refreshAll(){
+  await Promise.all([
+    refreshSummary(),refreshUtil(),refreshTop(),
+    refreshAnomalies(),refreshRecs(),refreshChart()
+  ]);
+}
+refreshAll();
+setInterval(refreshAll,10000);
+</script>
+</body>
+</html>
